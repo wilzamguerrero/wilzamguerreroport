@@ -1,0 +1,1586 @@
+
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- `viewport-fit=cover` para que en iPhone instalado el fondo llegue bajo
+         la barra de estado y el notch, en vez de dejar una franja blanca. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>WilZamGuerrero</title>
+    <meta name="description" content="Portafolio de WilZamGuerrero." />
+    <!-- Icono de la pestaña -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- ====== PWA INSTALABLE ==============================================
+         El manifest declara la app; el service worker (registrado en
+         index.tsx) es lo que hace que el navegador ofrezca "Instalar". Con
+         sólo el manifest, Chrome no muestra el botón.
+         `theme_color` negro para que la barra del sistema se funda con la
+         página, que en su tema de casa es negra de arriba abajo. Con cualquier
+         otro tema puesto lo reescribe el guion de abajo con el `browserTint` de
+         ese tema, para que la barra del sistema acompañe. -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    <!-- ====== EL TEMA, ANTES DEL PRIMER PINTADO ==============================
+         El tema elegido se guarda en `localStorage` y se vuelve a poner aquí, en
+         un guion que bloquea, **antes** de que el navegador pinte nada. En React
+         llegaría un frame más tarde, y ese frame se ve: quien dejó la página en
+         claro la vería parpadear en negro en cada recarga.
+
+         **Y no sabe qué temas hay.** Antes tenía los dos ids y sus dos colores
+         escritos a mano, y eso significaba que estrenar un tema obligaba a tocar
+         este guion —o a aceptar el parpadeo—. Ahora lee dos claves: el id elegido
+         y una instantánea que `services/theme.ts` deja escrita con los cuatro
+         valores que hacen falta aquí (papel, tinta, tinte de la barra y si es
+         oscuro). Quien sabe de colores los escribe; éste los repite. Un tema
+         nuevo no toca este archivo.
+
+         Importar el módulo en vez de duplicar la clave sigue estando descartado
+         por lo mismo de siempre: obligaría a esperar al bundle, que es justo lo
+         que este guion existe para no hacer.
+
+         Las variables se ponen en un `<style>` propio, y con dos cuidados que no
+         son evidentes:
+
+           - **No en el atributo `style` de `<html>`.** Un estilo en línea le gana
+             a cualquier hoja, así que el papel se quedaría congelado en el del
+             arranque y cambiar de tema no lo movería.
+           - **Y con selector `html[data-theme]`, no `:root`.** Este guion corre
+             con el `<head>` a medio parsear, así que su `<style>` queda *antes*
+             que el bloque de `:root` de más abajo: a igual especificidad ganaría
+             el de abajo y esto no serviría de nada. Con el atributo suma un punto
+             (0,1,1 contra 0,1,0) y gana pase lo que pase. Contra la hoja de
+             verdad —que usa `html[data-theme="<id>"]`, la misma especificidad—
+             pierde por orden, porque llega después; y de todos modos `applyTheme`
+             borra este `<style>` en cuanto pone la suya.
+
+         `dark` sigue siendo la casa: sin nada guardado, la página es la de
+         siempre. La preferencia del sistema no decide —el negro es una decisión
+         de diseño, no un ajuste por defecto—; sólo manda lo que se haya pulsado
+         en el riel. -->
+    <script>
+      (function () {
+        var id = null, boot = null;
+        try {
+          id = localStorage.getItem('wzg_theme');
+          // La instantánea sólo vale si es la del tema elegido. Si no coincide
+          // —se borró el archivo del tema, se cambió su papel— mejor el de casa
+          // que un papel que ya no es de nadie.
+          var raw = localStorage.getItem('wzg_theme_boot');
+          if (id && raw) {
+            var snap = JSON.parse(raw);
+            if (snap && snap.id === id) boot = snap;
+          }
+        } catch (e) {}
+        if (!id) return;
+
+        var root = document.documentElement;
+        root.setAttribute('data-theme', id);
+        root.classList.remove('light');
+        if (!boot || boot.dark) root.classList.add('dark');
+        else root.classList.remove('dark');
+        if (!boot) return;
+
+        root.style.colorScheme = boot.dark ? 'dark' : 'light';
+        var style = document.createElement('style');
+        style.id = 'wzg-theme-boot';
+        style.textContent = 'html[data-theme]{--page-bg:' + boot.bg + ';--page-fg:' + boot.fg + ';}';
+        document.head.appendChild(style);
+
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        if (scheme) scheme.setAttribute('content', boot.dark ? 'dark' : 'light');
+        var tint = document.querySelector('meta[name="theme-color"]');
+        if (tint && boot.tint) tint.setAttribute('content', boot.tint);
+      })();
+    </script>
+    <!-- iOS no lee el manifest: la instalación desde "Compartir > Añadir a
+         pantalla de inicio" se configura con estas cuatro etiquetas. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="WilZamGuerrero" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
+    <!-- Tailwind CDN is kept for simplicity, though npm install is recommended for production speed -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            /* ====== LA PALETA, ENTERA EN VARIABLES =========================
+               Toda la página está escrita con las utilidades de siempre:
+               `text-white`, `bg-black/70`, `text-gray-500`, `border-white/10`.
+               Son unas cuatrocientas apariciones repartidas por veinte
+               componentes, y ahí está la decisión de fondo de todo el montaje
+               de temas: en vez de reescribirlas una por una a `dark:`/`light:`
+               —cuatrocientas oportunidades de dejarse una y que se lea blanco
+               sobre blanco—, lo que cambia es **lo que esos nombres significan**.
+
+               Cada color se declara en canales RGB (`<alpha-value>` conserva el
+               `/opacidad` de Tailwind), y los canales viven en variables CSS que
+               cada tema rellena con un juego de valores. Ese juego sale de
+               `services/themes/<id>.theme.ts`, y el bloque
+               `html[data-theme="<id>"]` que lo declara lo escribe
+               `themes/css.ts`. Así:
+
+                 - `white` es **la tinta**: blanca sobre negro, casi negra sobre
+                   blanco. `text-white` sigue siendo "el texto principal" y
+                   `bg-white/5` sigue siendo "un realce apenas visible".
+                 - `black` es **el papel**: el fondo de la página y de todo lo
+                   que se apoya en él, incluidos los velos (`bg-black/70`).
+                 - la rampa de grises se invierte de punta a punta: `gray-200`
+                   es el gris con más peso y `gray-700` el más tenue, en los dos
+                   temas.
+
+               Y lo que esto compra de verdad son **las variantes**. Un recorte
+               por clase (`html.light .bg-white\/5 {...}`) no alcanza a
+               `hover:bg-white/10` ni a `group-hover/row:text-white` sin
+               reescribir cada variante a mano; aquí no hay nada que alcanzar,
+               porque la variante genera su propia regla y esa regla ya lee la
+               variable.
+
+               El tema oscuro queda **exactamente** como estaba: los valores de
+               `:root` son los que Tailwind traía por defecto, canal por canal. */
+            colors: {
+              /* Tinta y papel. Los nombres `white`/`black` se quedan porque son
+                 los que está usando la página; lo que cambia es el valor. */
+              white: 'rgb(var(--c-ink) / <alpha-value>)',
+              black: 'rgb(var(--c-paper) / <alpha-value>)',
+              gray: {
+                200: 'rgb(var(--c-gray-200) / <alpha-value>)',
+                300: 'rgb(var(--c-gray-300) / <alpha-value>)',
+                400: 'rgb(var(--c-gray-400) / <alpha-value>)',
+                500: 'rgb(var(--c-gray-500) / <alpha-value>)',
+                600: 'rgb(var(--c-gray-600) / <alpha-value>)',
+                700: 'rgb(var(--c-gray-700) / <alpha-value>)',
+              },
+              /* El gris de los esqueletos que laten mientras carga un medio. */
+              zinc: {
+                900: 'rgb(var(--c-zinc-900) / <alpha-value>)',
+              },
+              background: 'rgb(var(--c-background) / <alpha-value>)',
+              surface: 'rgb(var(--c-surface) / <alpha-value>)',
+              /* Las dos superficies que estaban escritas a pelo en el JSX
+                 (`bg-[#040404]` en las hojas, `bg-[#0b0b0b]` en el aviso de
+                 iPhone). Con nombre entran en el tema como todo lo demás. */
+              sunken: 'rgb(var(--c-sunken) / <alpha-value>)',
+              raised: 'rgb(var(--c-raised) / <alpha-value>)',
+              // primary usa una variable RGB para poder recolorear toda la app
+              // en runtime con el acento del icono de Notion (respeta /opacidad).
+              primary: 'rgb(var(--accent-rgb) / <alpha-value>)',
+              accent: '#3b82f6',
+            },
+            /* ====== Y LOS FILOS, APARTE ===================================
+               `border-white/10` y `border-black` no salen de `colors` sino de
+               aquí, y por eso pueden significar algo distinto de la tinta y el
+               papel. Los valores por defecto **son** la tinta y el papel (ver
+               `edge` / `edgeStrong` en `services/themes/types.ts`), así que los
+               dos temas de la casa se ven exactamente igual que antes de que
+               esta sección existiera.
+
+               Lo que compra es un solo grado de libertad, y es el que hacía
+               falta para un tema de paneles nítidos: **cuánto se marca la
+               estructura**, sin mover ni el texto ni el fondo. El alfa lo sigue
+               escribiendo el JSX (`/5`, `/10`, `/30`) y no se toca en ningún
+               tema.
+
+               Y va aquí, en la config, y no en un recorte por clase, por lo
+               mismo que la paleta: la variante genera su propia regla y esa
+               regla ya lee la variable. `hover:border-white/10`,
+               `group-hover/row:border-white/20` y los demás entran solos. */
+            borderColor: {
+              white: 'rgb(var(--c-edge) / <alpha-value>)',
+              black: 'rgb(var(--c-edge-strong) / <alpha-value>)',
+            },
+            divideColor: {
+              white: 'rgb(var(--c-edge) / <alpha-value>)',
+            },
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Space Grotesk: alternativa libre para el menú tipo brutalista (rodeo.film) -->
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- LightGallery CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lightgallery@2.8.2/css/lightgallery-bundle.min.css" />
+    <style>
+      /* Hide global scrollbar across all browsers */
+      html, body {
+        scrollbar-width: none; /* Firefox */
+        -ms-overflow-style: none; /* IE and Edge */
+      }
+
+      html::-webkit-scrollbar, 
+      body::-webkit-scrollbar {
+        display: none; /* Chrome, Safari, and Opera */
+      }
+
+      /* ====== EL RESPALDO, Y DÓNDE ESTÁN LOS TEMAS DE VERDAD ==================
+         Los temas ya no están aquí. Cada uno es un archivo en `services/themes/`
+         —un objeto de tokens, sin CSS— y la hoja con un bloque
+         `html[data-theme="<id>"]` por tema la escribe `themes/css.ts` y la
+         inyecta `services/theme.ts` antes del primer render. Estrenar un tema es
+         crear ese archivo: ni este bloque ni el guion del `<head>` se tocan. La
+         guía está en `themes.md`, en la raíz.
+
+         Lo que queda aquí abajo es el **respaldo**, y hace falta por un único
+         hueco de tiempo: entre que el navegador pinta el primer frame y que llega
+         el bundle. En ese hueco `#root` está vacío, así que lo único que se ve es
+         el papel —y el papel del tema elegido lo pone el guion del `<head>`, que
+         lee su instantánea de `localStorage`—. Estos valores son los del tema de
+         casa, para la primera visita y para cuando esa instantánea no está.
+
+         Son los de `services/themes/dark.theme.ts`, escritos otra vez. La
+         duplicación es de dos líneas de las que se ven —el papel y la tinta— y
+         compra no tener que esperar al bundle para saber de qué color es la
+         página; el resto está por que el respaldo sea un tema completo y no un
+         tema a medias, no porque nadie lo mire antes de que llegue la hoja.
+
+         Y las reglas que **leen** estas variables sí se quedan en este archivo,
+         todas: `html`, `body`, `.panel-veil`, el cromado del visor, la excepción
+         de `text-black`. No dependen del tema —son las mismas para los tres y lo
+         serán para el cuarto—, así que generarlas por tema sólo haría crecer lo
+         que hay que leer para entender la página. */
+      :root {
+        /* Canales RGB del color de acento (por defecto verde #00ffcb).
+           App.tsx lo actualiza con el color del icono de Notion. Esta es la
+           única variable de aquí que **no** es del tema: no cambia con el papel,
+           cambia con el proyecto que estés leyendo. */
+        --accent-rgb: 0 255 203;
+
+        /* Tinta y papel. */
+        --c-ink: 255 255 255;
+        --c-paper: 0 0 0;
+
+        /* Los filos. `--c-edge` sale de `border-white/*` y `divide-white/*`;
+           `--c-edge-strong` de `border-black`, que es el contorno de las cards.
+           En el tema de casa son la tinta y el papel, que es de donde salían
+           antes de que tuvieran variable propia. */
+        --c-edge: 255 255 255;
+        --c-edge-strong: 0 0 0;
+
+        /* La tinta que va encima del acento (`text-black`, `.bg-primary`). */
+        --c-on-accent: 0 0 0;
+
+        /* Rampa de grises: de más peso (200) a más tenue (700). */
+        --c-gray-200: 229 231 235;
+        --c-gray-300: 209 213 219;
+        --c-gray-400: 156 163 175;
+        --c-gray-500: 107 114 128;
+        --c-gray-600: 75 85 99;
+        --c-gray-700: 55 65 81;
+        --c-zinc-900: 24 24 27;
+
+        /* Superficies. `surface` es la card, `background` el lienzo de detrás,
+           `sunken` las hojas que suben del borde y `raised` los avisos. */
+        --c-surface: 22 22 22;
+        --c-background: 25 25 25;
+        --c-sunken: 4 4 4;
+        --c-raised: 11 11 11;
+
+        /* Fondo y tinta del documento. Las dos únicas que se ven antes de que
+           llegue el bundle, y por tanto las dos que el guion del `<head>`
+           reescribe con las del tema elegido. */
+        --page-bg: #000000;
+        --page-fg: #ffffff;
+
+        /* La caja de lectura sobre el ASCII (`.panel-veil`). */
+        --veil-rgb: 0 0 0;
+        --veil-alpha: 0.8;
+        --veil-alpha-compact: 0.88;
+
+        /* El resplandor de las hojas (`components/Sheet.tsx`). En oscuro no
+           ilumina: apaga el ASCII alrededor del panel, que es lo único que
+           despega un rectángulo negro de una página negra. */
+        --sheet-glow-bottom: 0 -30px 90px 30px rgb(0 0 0 / 0.92), 0 0 34px 10px rgb(0 0 0 / 0.98);
+        --sheet-glow-top: 0 30px 90px 30px rgb(0 0 0 / 0.92), 0 0 34px 10px rgb(0 0 0 / 0.98);
+
+        /* La sombra de una card arrastrándose en la retícula de Muuri. */
+        --drag-shadow: 0 20px 40px -10px rgb(0 0 0 / 0.8);
+
+        /* El fondo del visor de imágenes a pantalla completa (LightGallery) y el
+           hueco entre sus miniaturas, que es del color del papel. */
+        --lg-backdrop: rgb(10 10 10 / 0.98);
+        --lg-thumb-gap: #000000;
+        --lg-thumb-hover: #333333;
+
+        /* La pastilla del «Ir a los proyectos» que sale al tabular. Un punto
+           despegada del papel, para que se lea como algo que ha aparecido. */
+        --skip-bg: #111111;
+
+        /* Silueta de los iconos de proyecto en reposo (ver el bloque del final):
+           `brightness(0)` los aplana a negro y esto decide si se invierten a
+           blanco. En papel claro no: la silueta es negra. */
+        --icon-invert: 1;
+      }
+
+      /* `text-black` es la excepción de la paleta, y es una excepción de verdad:
+         no significa "negro", significa "la tinta que va encima del acento" —el
+         botón de enviar del contacto, la casilla marcada de una card, el chip
+         encendido del buscador—. El acento es un color saturado y claro en todos
+         los temas, así que ahí la tinta es negra siempre; dejarla girar con el
+         papel la habría vuelto blanca sobre cian. De ahí que tenga token propio
+         (`onAccent`) en vez de salir de `paper`.
+
+         Sólo estas dos utilidades, y sin variantes que perseguir: gana a la clase
+         de Tailwind por especificidad (0,2,1 contra 0,1,0). El `[data-theme]` no
+         está para acotar a un tema —vale para todos— sino para sumar el punto de
+         especificidad que hace falta. Su pariente es la regla de `.bg-primary` de
+         más abajo, que hace lo mismo para quien no lo pide explícitamente. */
+      html[data-theme] .text-black { color: rgb(var(--c-on-accent)); }
+      html[data-theme] .text-black\/50 { color: rgb(var(--c-on-accent) / 0.5); }
+
+      html {
+        background-color: var(--page-bg);
+      }
+
+      /* ====== EL RECORTE DEL LOGOTIPO DE LA CARGA =========================
+         El gif del logotipo no tiene transparencia: es un trazo cian sobre un
+         cuadro de negro opaco. En el riel eso da igual —debajo hay una caja
+         negra—, pero el logotipo de la carga va a 140 px en mitad del ASCII, y
+         ahí su cuadro tapa los símbolos y se ve recortado contra el fondo.
+
+         `#wzg-loader-key` lo arregla convirtiendo la luminancia en alfa, así
+         que el gif pasa a tener transparencia de verdad. Y está declarado aquí,
+         en el HTML estático, **a propósito**: es la tercera versión de este
+         recorte y las dos anteriores se caían por el mismo sitio, el compositor.
+         Primero fue `mix-blend-mode: screen`, que deja de mezclarse contra la
+         página en cuanto Chrome sube la capa al compositor para animarle la
+         opacidad —el cuadro negro reaparecía durante el fundido y se iba al
+         acabar—. Después el mismo filtro que hay aquí, pero declarado por React
+         dentro de esa capa animada: correcto en reposo, y con un recurso SVG
+         creado, referenciado y destruido dentro de lo que el compositor está
+         manipulando.
+
+         Aquí no. Existe desde el primer byte del documento, antes de que React
+         arranque; nadie lo crea ni lo destruye, y no vive dentro de ninguna capa
+         que se anime. Un filtro no puede llegar tarde si ya estaba.
+
+         El tono es lo único que cambia en cada visita, y entra por variable CSS
+         —que es lo que permite que el filtro sea estático—: `feFlood` echa el
+         color y `feComposite operator="in"` lo recorta con el alfa que sacaron
+         los dos primeros pasos. `EntranceLoader` escribe la variable al
+         importarse. */
+      .wzg-defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
+      #wzg-loader-key feFlood {
+        flood-color: var(--wzg-loader-tint, #00ffcb);
+      }
+
+      /* ====== Y EL MISMO RECORTE PARA EL LOGOTIPO DEL RIEL ====================
+         El del riel se pintaba de otra manera y por una buena razón: a 36 px,
+         sobre una página de negro **puro**, el cuadro opaco del gif no se ve
+         —debajo hay el mismo negro—, así que bastaba con blanquear el trazo y
+         echarle encima una lámina del acento en `multiply`. Más barato que un
+         filtro SVG y sin superficie de composición.
+
+         Sobre cualquier otro papel ese cuadro sí se ve: un rectángulo negro de
+         36 px en mitad del riel, y da igual que el papel sea blanco o un gris
+         oscuro —el problema no es el tinte, es que el gif no tiene
+         transparencia—. Así que ahí el logotipo pasa por el mismo recorte que el
+         de la carga —luminancia a alfa— y se tiñe dentro del filtro en vez de con
+         la lámina, que `App` apaga. Quién usa cuál lo dice el tema con
+         `logoBlend`: `'multiply'` es la optimización que sólo vale en negro puro,
+         `'key'` —esto— el camino que funciona siempre.
+
+         La diferencia con `#wzg-loader-key` es de dónde sale el color: aquél lo
+         echa a suertes una vez por visita (`--wzg-loader-tint`), y éste lee
+         `--accent-rgb`, la misma variable que App anima al cambiar de proyecto.
+         Es decir: el tinte del riel sigue cruzando de un proyecto a otro con la
+         misma transición que el resto de la página, sin código aparte. Funciona
+         porque la variable está en `<html>` y el `<svg>` de las definiciones
+         también, así que la hereda. */
+      #wzg-logo-key feFlood {
+        flood-color: rgb(var(--accent-rgb));
+      }
+
+      body {
+        font-family: 'Inter', sans-serif;
+        background-color: var(--page-bg);
+        color: var(--page-fg);
+      }
+      #root {
+        background-color: var(--page-bg);
+        min-height: 100vh;
+      }
+
+      /* Quitar el borde blanco de foco (focus ring) y el resaltado táctil en
+         elementos interactivos, tanto al hacer clic como al navegar con teclado. */
+      * {
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      a,
+      [role="button"],
+      [tabindex] {
+        outline: none;
+      }
+      button:focus,
+      button:focus-visible,
+      a:focus,
+      a:focus-visible,
+      [role="button"]:focus,
+      [role="button"]:focus-visible,
+      [tabindex]:focus,
+      [tabindex]:focus-visible {
+        outline: none !important;
+      }
+
+      /* Hide scrollbar for specific utility class */
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+
+      /* Custom LightGallery Overrides for modern look */
+      .lg-backdrop {
+        background-color: var(--lg-backdrop) !important;
+        backdrop-filter: blur(15px);
+      }
+
+      /* OVERRIDE LIGHTGALLERY THUMBNAILS */
+      .lg-outer .lg-thumb-outer {
+        background-color: transparent !important;
+        padding: 10px 0 !important;
+      }
+
+      .lg-outer .lg-thumb-item {
+        /* Del color del papel: no es un borde, es el hueco entre miniaturas. */
+        border: 2px solid var(--lg-thumb-gap) !important;
+        border-radius: 12px !important;
+        overflow: hidden;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        margin-bottom: 5px !important;
+        opacity: 0.5;
+      }
+
+      .lg-outer .lg-thumb-item.active {
+        border-color: #00ffcb !important; /* Verde primario cuando está seleccionado */
+        opacity: 1;
+        box-shadow: 0 0 15px rgba(0, 255, 203, 0.3);
+        transform: scale(1.05);
+      }
+
+      .lg-outer .lg-thumb-item:hover {
+        opacity: 0.8;
+        border-color: var(--lg-thumb-hover) !important;
+      }
+
+      /* Barra de progreso verde */
+      .lg-progress-bar .lg-progress {
+        background-color: #00ffcb !important;
+      }
+
+      /* Botones de navegación */
+      .lg-next, .lg-prev {
+        background-color: rgb(var(--c-ink) / 0.06) !important;
+        border-radius: 50% !important;
+        backdrop-filter: blur(5px);
+      }
+
+      .lg-next:hover, .lg-prev:hover {
+        color: #00ffcb !important;
+      }
+
+      /* Estilo para los botones primarios. La misma tinta que `text-black` allá
+         arriba y por el mismo motivo: encima del acento —que es claro y saturado
+         en todos los temas— lo que se lee es el negro. Sale del token `onAccent`,
+         así que un tema puede discrepar; ninguno lo hace todavía. */
+      .bg-primary {
+        color: rgb(var(--c-on-accent)) !important;
+      }
+
+      /* Pulsing Loader Animation */
+      .loader {
+        width: 20px;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: #00ffcb;
+        box-shadow: 0 0 0 0 rgba(0, 255, 203, 0.4);
+        animation: l2 1.5s infinite linear;
+        position: relative;
+      }
+      .loader:before,
+      .loader:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        box-shadow: 0 0 0 0 rgba(0, 255, 203, 0.4);
+        animation: inherit;
+        animation-delay: -0.5s;
+      }
+      .loader:after {
+        animation-delay: -1s;
+      }
+      @keyframes l2 {
+        100% {box-shadow: 0 0 0 40px rgba(0, 255, 203, 0)}
+      }
+
+      /* ====== PREMIUM TV GLITCH & CHROMATIC ABERRATION EFFECT ====== */
+      
+      .glitch-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 25;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      /* === CHROMATIC ABERRATION === */
+      .chromatic-container {
+        position: absolute;
+        inset: 0;
+        mix-blend-mode: screen;
+      }
+
+      .chromatic-layer {
+        position: absolute;
+        inset: -10px;
+        background: inherit;
+      }
+
+      .chromatic-red {
+        background: linear-gradient(
+          90deg,
+          rgba(255, 0, 0, 0.08) 0%,
+          rgba(255, 0, 0, 0.02) 20%,
+          transparent 50%,
+          rgba(255, 0, 0, 0.02) 80%,
+          rgba(255, 0, 0, 0.08) 100%
+        );
+        animation: chromatic-shift-red 3s ease-in-out infinite;
+      }
+
+      .chromatic-cyan {
+        background: linear-gradient(
+          90deg,
+          rgba(0, 255, 255, 0.08) 0%,
+          rgba(0, 255, 255, 0.02) 20%,
+          transparent 50%,
+          rgba(0, 255, 255, 0.02) 80%,
+          rgba(0, 255, 255, 0.08) 100%
+        );
+        animation: chromatic-shift-cyan 3s ease-in-out infinite;
+      }
+
+      @keyframes chromatic-shift-red {
+        0%, 100% { transform: translateX(0); opacity: 0.6; }
+        10% { transform: translateX(3px); }
+        20% { transform: translateX(-2px); opacity: 0.8; }
+        30% { transform: translateX(4px); }
+        40% { transform: translateX(0); }
+        45% { transform: translateX(0); opacity: 0.6; }
+        46% { transform: translateX(15px); opacity: 1; }
+        47% { transform: translateX(-10px); }
+        48% { transform: translateX(0); opacity: 0.6; }
+        60% { transform: translateX(-3px); }
+        70% { transform: translateX(2px); opacity: 0.7; }
+        75% { transform: translateX(0); }
+        76% { transform: translateX(-20px); opacity: 1; }
+        77% { transform: translateX(8px); }
+        78% { transform: translateX(0); opacity: 0.6; }
+        90% { transform: translateX(1px); }
+      }
+
+      @keyframes chromatic-shift-cyan {
+        0%, 100% { transform: translateX(0); opacity: 0.6; }
+        10% { transform: translateX(-3px); }
+        20% { transform: translateX(2px); opacity: 0.8; }
+        30% { transform: translateX(-4px); }
+        40% { transform: translateX(0); }
+        45% { transform: translateX(0); opacity: 0.6; }
+        46% { transform: translateX(-15px); opacity: 1; }
+        47% { transform: translateX(10px); }
+        48% { transform: translateX(0); opacity: 0.6; }
+        60% { transform: translateX(3px); }
+        70% { transform: translateX(-2px); opacity: 0.7; }
+        75% { transform: translateX(0); }
+        76% { transform: translateX(20px); opacity: 1; }
+        77% { transform: translateX(-8px); }
+        78% { transform: translateX(0); opacity: 0.6; }
+        90% { transform: translateX(-1px); }
+      }
+
+      /* === TV STATIC NOISE === */
+      .tv-noise {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0.15;
+        mix-blend-mode: overlay;
+        image-rendering: pixelated;
+      }
+
+      /* === CRT SCANLINES === */
+      .crt-scanlines {
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent 0px,
+          transparent 1px,
+          rgba(0, 0, 0, 0.3) 1px,
+          rgba(0, 0, 0, 0.3) 2px
+        );
+        animation: scanline-flicker 0.05s linear infinite;
+      }
+
+      @keyframes scanline-flicker {
+        0% { opacity: 0.8; }
+        50% { opacity: 0.85; }
+        100% { opacity: 0.8; }
+      }
+
+      /* === HORIZONTAL SYNC DISTORTION BANDS === */
+      .h-sync-band {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 255, 255, 0.1) 10%,
+          rgba(255, 255, 255, 0.4) 50%,
+          rgba(255, 255, 255, 0.1) 90%,
+          transparent 100%
+        );
+        box-shadow: 
+          0 0 10px rgba(255, 255, 255, 0.3),
+          0 0 20px rgba(255, 255, 255, 0.1);
+        opacity: 0;
+      }
+
+      .h-sync-1 {
+        animation: h-sync-move-1 4s linear infinite;
+      }
+
+      .h-sync-2 {
+        animation: h-sync-move-2 6s linear infinite;
+        animation-delay: -2s;
+      }
+
+      @keyframes h-sync-move-1 {
+        0% { top: -10px; opacity: 0; }
+        2% { opacity: 0.8; }
+        15% { opacity: 0.8; }
+        17% { opacity: 0; }
+        100% { top: 110%; opacity: 0; }
+      }
+
+      @keyframes h-sync-move-2 {
+        0% { top: -10px; opacity: 0; }
+        1% { opacity: 0.6; }
+        12% { opacity: 0.6; }
+        13% { opacity: 0; }
+        100% { top: 110%; opacity: 0; }
+      }
+
+      /* === VHS TRACKING EFFECT === */
+      .vhs-tracking {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 100%;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent 0px,
+          transparent 100px,
+          rgba(255, 255, 255, 0.02) 100px,
+          rgba(255, 255, 255, 0.02) 102px
+        );
+        animation: vhs-scroll 10s linear infinite;
+      }
+
+      @keyframes vhs-scroll {
+        0% { transform: translateY(0); }
+        100% { transform: translateY(102px); }
+      }
+
+      /* === SCREEN FLICKER === */
+      .screen-flicker {
+        position: absolute;
+        inset: 0;
+        background: white;
+        opacity: 0;
+        animation: flicker 4s steps(1) infinite;
+      }
+
+      @keyframes flicker {
+        0%, 100% { opacity: 0; }
+        46.5% { opacity: 0; }
+        47% { opacity: 0.02; }
+        47.5% { opacity: 0; }
+        75% { opacity: 0; }
+        75.5% { opacity: 0.015; }
+        76% { opacity: 0; }
+        92% { opacity: 0; }
+        92.5% { opacity: 0.03; }
+        93% { opacity: 0.01; }
+        93.5% { opacity: 0; }
+      }
+
+      /* === CRT VIGNETTE === */
+      .crt-vignette {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          ellipse at center,
+          transparent 0%,
+          transparent 60%,
+          rgba(0, 0, 0, 0.3) 100%
+        );
+        pointer-events: none;
+      }
+
+      /* === GLITCH EFFECT ON MAIN CONTENT === */
+      .glitch-active {
+        animation: content-distortion 3s ease-in-out infinite;
+      }
+
+      @keyframes content-distortion {
+        0%, 100% { 
+          filter: blur(2px) brightness(1) saturate(1);
+          transform: translateX(0);
+        }
+        10% { 
+          filter: blur(2px) brightness(1.02) saturate(1.05);
+        }
+        20% { 
+          filter: blur(2.5px) brightness(0.98) saturate(0.95);
+        }
+        30% { 
+          filter: blur(2px) brightness(1) saturate(1);
+        }
+        45% { 
+          filter: blur(2px) brightness(1) saturate(1);
+          transform: translateX(0);
+        }
+        46% { 
+          filter: blur(3px) brightness(1.1) saturate(1.2) hue-rotate(5deg);
+          transform: translateX(3px);
+        }
+        47% { 
+          filter: blur(4px) brightness(0.9) saturate(0.8) hue-rotate(-3deg);
+          transform: translateX(-2px);
+        }
+        48% { 
+          filter: blur(2px) brightness(1) saturate(1) hue-rotate(0deg);
+          transform: translateX(0);
+        }
+        60% { 
+          filter: blur(2px) brightness(1.03) saturate(1.02);
+        }
+        75% { 
+          filter: blur(2px) brightness(1) saturate(1);
+          transform: translateX(0);
+        }
+        76% { 
+          filter: blur(5px) brightness(1.15) saturate(1.3) hue-rotate(-8deg);
+          transform: translateX(-4px) skewX(-0.5deg);
+        }
+        77% { 
+          filter: blur(3px) brightness(1.05) saturate(1.1) hue-rotate(3deg);
+          transform: translateX(2px) skewX(0.3deg);
+        }
+        78% { 
+          filter: blur(2px) brightness(1) saturate(1) hue-rotate(0deg);
+          transform: translateX(0) skewX(0);
+        }
+        90% { 
+          filter: blur(2px) brightness(0.98) saturate(0.98);
+        }
+      }
+
+      /* RGB split effect on content during heavy glitch */
+      .glitch-active::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: inherit;
+        mix-blend-mode: multiply;
+        opacity: 0;
+        animation: rgb-split-content 3s ease-in-out infinite;
+        pointer-events: none;
+      }
+
+      @keyframes rgb-split-content {
+        0%, 44%, 49%, 74%, 79%, 100% { 
+          opacity: 0;
+          transform: translateX(0);
+        }
+        46% { 
+          opacity: 0.3;
+          transform: translateX(-5px);
+          filter: hue-rotate(90deg);
+        }
+        76% { 
+          opacity: 0.4;
+          transform: translateX(5px);
+          filter: hue-rotate(-90deg);
+        }
+      }
+
+      /* === SLIDER DE COLUMNAS (riel derecho) === */
+      /* La caja del input se queda alta para que se pueda agarrar con el ratón,
+         pero la línea se pinta a 1px con un `background-size`: así tiene el
+         mismo grosor y el mismo gris que el separador de más abajo, y el relleno
+         de acento marca el nivel sin engordar nada. */
+      .col-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 12px;
+        background-color: transparent;
+        background-image: linear-gradient(
+          to right,
+          var(--reader-accent, #00ffcb) 0%,
+          var(--reader-accent, #00ffcb) var(--pct, 0%),
+          rgb(var(--c-ink) / 0.18) var(--pct, 0%),
+          rgb(var(--c-ink) / 0.18) 100%
+        );
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 100% 1px;
+        outline: none;
+        cursor: pointer;
+      }
+      .col-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--reader-accent, #00ffcb);
+        border: none;
+        cursor: pointer;
+        transition: transform 0.15s ease;
+      }
+      .col-slider::-webkit-slider-thumb:hover {
+        transform: scale(1.3);
+      }
+      .col-slider::-moz-range-thumb {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--reader-accent, #00ffcb);
+        border: none;
+        cursor: pointer;
+      }
+      .col-slider::-moz-range-track {
+        height: 1px;
+        background: transparent;
+      }
+
+      /* === HILO DE SCROLL (borde derecho de la página completa) ===
+         Sustituye a la barra del navegador, que ahí era lo único de la pantalla
+         que no dibujaba la página: gris del sistema, con su fondo y sus flechas.
+         La de `html`/`body` se oculta desde el principio (arriba), pero el visor
+         de la página completa hace su propio scroll y allí volvía a asomar.
+
+         Sólo ahí. La landing no lleva ninguno: quien hace scroll es el documento
+         entero, su barra ya está oculta y no hacía falta reemplazarla por nada.
+
+         Un pelo de 1 px pegado al borde, del mismo grosor y el mismo gris que
+         las rayitas que separan los botones del riel: así se lee como parte de
+         esa columna y no como un control aparte. `ScrollThread` escribe el
+         recorrido en `--scroll-thread` (0..1) frame a frame.
+
+         `transform: scaleY()` y no `height`: el relleno se recalcula en cada
+         frame del scroll, y escalar no vuelve a maquetar nada. */
+      .scroll-thread {
+        /* `absolute`, no `fixed`: cuelga de la caja del modal, y `fixed` lo
+           sacaría de ella. */
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        width: 1px;
+        background: rgb(var(--c-ink) / 0.1);
+        pointer-events: none;
+        /* Sin recorrido no hay nada que contar: una página que cabe entera en la
+           ventana enseñaría un hilo lleno del todo, que se lee como un borde. */
+        opacity: 100;
+        transition: opacity 300ms ease;
+      }
+      .scroll-thread[data-scrollable] {
+        opacity: 1;
+      }
+      .scroll-thread__fill {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: var(--reader-accent, #00ffcb);
+        transform: scaleY(var(--scroll-thread, 0));
+        transform-origin: top;
+        /* A media fuerza. El acento es un color saturado y a plena intensidad,
+           en modo amplio —donde no hay cards que le compitan al lado— el hilo
+           dejaba de leerse como un detalle del borde y pasaba a ser una raya de
+           color. Va aquí y no en el color: mezclarlo con el fondo lo apagaría
+           hacia otro tono, y el tono estaba bien; esto sólo lo baja de volumen.
+           Y va en el relleno y no en `.scroll-thread`, que es el interruptor de
+           «hay recorrido que contar» y no un mando de intensidad. */
+        opacity: 0.4;
+      }
+
+      /* Grosor de dedo: en una pantalla táctil un pelo de 1 px no se ve, y ahí
+         tampoco hay puntero que lo busque. */
+      @media (pointer: coarse) {
+        .scroll-thread { width: 2px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .scroll-thread { transition: none; }
+      }
+
+      /* === CHAOTIC CARD SHUFFLE EFFECT === */
+      .shuffling-active {
+        perspective: 1000px;
+      }
+
+      .shuffling-active > div {
+        transform-style: preserve-3d;
+      }
+
+      /* Glitch visual sin transformar la caja que Muuri está midiendo. */
+      .shuffling-active [data-card-id] {
+        animation: card-glitch 0.5s ease-in-out;
+      }
+
+      @keyframes card-glitch {
+        0%, 100% {
+          filter: brightness(1) hue-rotate(0deg);
+          opacity: 1;
+        }
+        25% {
+          filter: brightness(1.1) hue-rotate(5deg);
+          opacity: 0.97;
+        }
+        50% {
+          filter: brightness(0.9) hue-rotate(-5deg);
+          opacity: 0.99;
+        }
+        75% {
+          filter: brightness(1.05) hue-rotate(2deg);
+          opacity: 0.98;
+        }
+      }
+
+      /* Muuri controla exclusivamente el transform del wrapper exterior. */
+      .muuri-grid-item {
+        z-index: 1;
+      }
+
+      .muuri-grid-item.muuri-item-dragging {
+        z-index: 100;
+      }
+
+      .muuri-grid-item.muuri-item-releasing {
+        z-index: 90;
+      }
+
+      .muuri-grid-item > .muuri-item-content {
+        transition:
+          transform 180ms ease,
+          box-shadow 180ms ease,
+          opacity 180ms ease;
+      }
+
+      .muuri-grid-item.muuri-item-dragging > .muuri-item-content {
+        transform: scale(1.02);
+        opacity: 0.98;
+        box-shadow: var(--drag-shadow);
+      }
+
+      .muuri-grid-item.muuri-item-dragging iframe,
+      .muuri-grid-item.muuri-item-dragging video {
+        pointer-events: none;
+      }
+
+      /* ====== FONDO: FRANJA DE ASCII ANIMADO ====== */
+      /* Sin CSS propio: `components/AsciiBackground.tsx` se coloca solo (capa
+         fija, franja centrada) y pinta en un lienzo transparente, así que el
+         fondo plano de la página sigue viéndose por detrás. "Reducir
+         movimiento" lo atiende el propio componente: en vez de esconder la
+         franja, la deja quieta. */
+
+      /* ====== CAJA DE LECTURA SOBRE LA FRANJA ASCII ==========================
+         Cada bloque de interfaz —el historial de la izquierda, la columna de
+         proyectos y el riel de controles— lleva debajo su propia caja: negro al
+         80 % y, además, el ASCII de detrás desenfocado. Por encima del fondo y
+         por debajo del texto, así el contenido se lee limpio sin apagar el
+         efecto, que sigue nítido en los huecos que quedan entre una caja y
+         otra. Cajas independientes a propósito.
+
+         El desenfoque es `backdrop-filter` y no un `filter` sobre el lienzo:
+         tiene que borrar los símbolos sólo en esta ventana y dejarlos afilados
+         alrededor, que es justo la diferencia entre una caja de lectura y bajar
+         el fondo entero. A cambio exige que ningún antepasado abra una *raíz de
+         backdrop* —`isolation: isolate`, `filter`, `opacity` < 1, `mask`—:
+         detrás de una de ellas el fondo que se lee es el del grupo aislado, o
+         sea nada, y el desenfoque sale gratis y vacío. Por eso los anfitriones
+         se quedan con su contexto de apilamiento (el `z-index` del riel y del
+         historial) y ninguno lleva ya `isolate`.
+
+         Los cuatro bordes se apagan en rampa; un rectángulo a canto vivo se
+         recorta contra el fondo y canta. Las dos rampas van ahora en la máscara
+         y se cruzan con `mask-composite`, no una en el degradado de color y
+         otra en la máscara: el color se desvanecería solo y el desenfoque
+         seguiría hasta el borde, con un corte seco a media pantalla. La
+         máscara, en cambio, recorta las dos cosas a la vez.
+
+         `--veil-x` / `--veil-y` son a la vez cuánto sobresale la caja por cada
+         lado y cuánto mide la rampa de ese lado. Que sean el mismo número no es
+         casualidad: así el desvanecido cae entero en el sobrante y el texto
+         nunca pisa la rampa —debajo de la última letra sigue habiendo 80 %
+         limpio—. Para un borde más suave se sube el número, no se separan.
+
+         El tope lo pone el hueco entre bloques: si el sobrante de dos cajas
+         vecinas llega a juntarse, se cierra la ventana por la que se ve el
+         ASCII y las tres se leen como una sola franja. Estos valores dejan la
+         caja pegada a su contenido, que es lo que la hace leerse como panel.
+
+         `z-index: -1` es lo que la mete por detrás del contenido sin tener que
+         posicionar y numerar cada hijo: pinta en el paso de índices negativos,
+         que va antes del contenido en flujo. Lo que la retiene ahí es que el
+         anfitrión —o el primer antepasado con `z-index`, que en la columna
+         central es el `<main>`— abra contexto de apilamiento; sin eso se
+         colaría por detrás de la página y no se vería.
+
+         Son **dos láminas hermanas** y no una con las dos cosas, que es como
+         estaba. Un `backdrop-filter` obliga al navegador a montar una superficie
+         de composición aparte, y todo lo que pinte ese nodo —el negro incluido—
+         se dibuja dentro de ella: si la superficie llega tarde, no llega tarde
+         el desenfoque, llega tarde el panel entero. Eso es lo que se veía al
+         cerrar la página completa de un proyecto: durante un par de frames los
+         títulos de la landing aparecían sobre el ASCII crudo y el fondo negro
+         entraba después, como si algo hubiera fallado.
+
+         Separadas, el negro es una capa de pintura normal —sin superficie, sin
+         readback— y está desde el primer frame, siempre. El desenfoque va aparte
+         y es el refinamiento: suaviza un ASCII que ya está al 20 %, así que si
+         alguna vez tarda un frame nadie lo nota. Hermanas y no anidadas porque
+         una `mask` en el padre abriría raíz de backdrop y la hija se quedaría
+         desenfocando el vacío; cada lámina lleva su propia máscara, y con el
+         desenfoque debajo el resultado se compone igual que antes.
+
+         De ahí que las dos clases vayan siempre juntas en el DOM: quien las
+         escribe es `<PanelVeil>`, no las plantillas. */
+      .panel-veil {
+        --veil-x: 120px;
+        --veil-y: 104px;
+        position: absolute;
+        top: calc(-1 * var(--veil-y));
+        right: calc(-1 * var(--veil-x));
+        bottom: calc(-1 * var(--veil-y));
+        left: calc(-1 * var(--veil-x));
+        z-index: -1;
+        pointer-events: none;
+        -webkit-mask-image:
+          linear-gradient(
+            to bottom,
+            transparent 0,
+            #000 var(--veil-y),
+            #000 calc(100% - var(--veil-y)),
+            transparent 100%
+          ),
+          linear-gradient(
+            to right,
+            transparent 0,
+            #000 var(--veil-x),
+            #000 calc(100% - var(--veil-x)),
+            transparent 100%
+          );
+        mask-image:
+          linear-gradient(
+            to bottom,
+            transparent 0,
+            #000 var(--veil-y),
+            #000 calc(100% - var(--veil-y)),
+            transparent 100%
+          ),
+          linear-gradient(
+            to right,
+            transparent 0,
+            #000 var(--veil-x),
+            #000 calc(100% - var(--veil-x)),
+            transparent 100%
+          );
+        -webkit-mask-composite: source-in;
+        mask-composite: intersect;
+      }
+
+      /* El colchón. Pintura lisa: aparece con el texto, no después.
+         El color es el del papel, con un alfa por tema: sobre papel claro hace
+         falta un punto más de cuerpo para que el ASCII no se lea por debajo del
+         texto (los dos valores salen del token `veil`, en el archivo del tema). */
+      .panel-veil--fill { background: rgb(var(--veil-rgb) / var(--veil-alpha)); }
+
+      /* El suavizado del fondo. Va debajo del colchón en el DOM para que su
+         backdrop siga siendo el ASCII y no el negro de su hermana. */
+      .panel-veil--blur {
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+      }
+
+      /* Rieles laterales: al ser estrechos, el sobrante de la columna central
+         los volvería una mancha mucho más ancha que sus botones. */
+      .panel-veil--rail {
+        --veil-x: 64px;
+        --veil-y: 60px;
+      }
+
+      /* Lo verdaderamente angosto: el índice de secciones mide unos 180 px, y
+         con el sobrante del riel (64 px por lado) se quedaba casi entero dentro
+         del degradado —el negro no llegaba nunca a su fuerza y el ASCII se leía
+         por debajo de los rótulos, que son de 11 px—. Aquí el desvanecido es lo
+         justo para que no se vea el canto, y el centro va opaco de verdad. */
+      .panel-veil--compact {
+        --veil-x: 22px;
+        --veil-y: 26px;
+      }
+      .panel-veil--compact.panel-veil--fill { background: rgb(var(--veil-rgb) / var(--veil-alpha-compact)); }
+
+      /* ==========================================================
+         LANDING PAGE
+         ========================================================== */
+
+      /* `scroll-padding` para que la TopBar pegajosa no tape el destino de un
+         ancla ni de scrollIntoView. */
+      html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+
+      /* Progreso de lectura 0..1, lo escribe useScrollSpy en <html>. */
+      :root { --scrollPosition: 0; }
+
+      /* Acordeón: `grid-template-rows: 0fr -> 1fr` es lo único que anima hasta
+         altura automática sin medir en JS. El hijo directo lleva el overflow. */
+      .accordion-body {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .accordion-body[data-open="true"] { grid-template-rows: 1fr; }
+      .accordion-body > div { min-height: 0; }
+
+      /* Revelado de arriba hacia abajo con clip-path (no fuerza reflow).
+         Adaptado de ai-2027.com, que lo usa a 1.5s — demasiado lento acá.
+
+         Los `-100%` de los costados no son decoración: la animación es
+         `forwards`, así que su último fotograma se queda puesto para siempre, y
+         un `inset(0 0 0 0)` recorta al milímetro la caja del acordeón. Las
+         imágenes del modo lectura sobresalen a propósito unos píxeles por los
+         lados (los márgenes negativos de `bleed`), y con el recorte ceñido se les
+         cortaba ese trozo —y el principio del pie de foto, que hereda el mismo
+         desplazamiento—. Holgando sólo los costados, el recorrido vertical del
+         revelado es exactamente el de antes. */
+      @keyframes revealDown {
+        0%   { clip-path: inset(0 -100% 100% -100%); opacity: 0.6; }
+        100% { clip-path: inset(0 -100% 0 -100%);    opacity: 1; }
+      }
+      .reveal-down { animation: revealDown 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+      /* ====== ENTRADA DE LA PÁGINA ===========================================
+         Al arrancar no hay nada que enseñar hasta que Notion contesta, y hasta
+         ahora eso era una pantalla negra con la palabra "Cargando" en medio. Se
+         queda sólo el ASCII, que ya es la espera: aparece solo, sin prisa, y
+         cuando el contenido llega entra encima.
+
+         Y entra en tres tiempos, de fuera hacia dentro: el índice por la
+         izquierda, el riel de controles por la derecha y el centro al final.
+         Todo junto era una sola mancha apareciendo; así la página se explica
+         mientras se monta. Los dos rieles los mueve framer-motion desde sus
+         componentes; aquí viven las dos animaciones CSS —la del centro y el
+         escalón de los grupos del índice—, porque son nodos que React rehace
+         cuando llega contenido nuevo y una animación CSS se dispara al montar
+         sin que nadie tenga que orquestarla. Los tiempos, en un solo sitio:
+         `components/landing/entrance.ts`.
+
+         El desvanecido del ASCII lo lleva framer-motion en App, que ya gobierna
+         ese nodo con el interruptor de efectos. Todas estas animan opacidad y
+         transform y nada más: sin reflow, sin medir. */
+      @keyframes riseIn {
+        from { opacity: 0; transform: translate3d(0, 12px, 0); }
+        to   { opacity: 1; transform: none; }
+      }
+      /* Corta y decidida: lo que se venía a leer no se hace esperar más. El
+         retardo —el turno del centro— lo pone `LandingPage` en línea, junto al
+         escalón de cada sección. 300 ms para 12 px de recorrido: el ojo llega al
+         final del viaje mucho antes que la animación si se alarga, y entonces lo
+         que queda no se lee como suavidad sino como retraso. */
+      .content-enter {
+        animation: riseIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      /* Los grupos del índice, entrando uno tras otro mientras el riel completo
+         llega por la izquierda: el índice no aparece hecho, se hace. Desplaza
+         poco (8px) a propósito, porque va montado sobre el recorrido mayor del
+         `nav` y sumar dos viajes largos se lee como un rebote. */
+      @keyframes timelineGroupIn {
+        from { opacity: 0; transform: translate3d(-8px, 0, 0); }
+        to   { opacity: 1; transform: none; }
+      }
+      .timeline-enter {
+        animation: timelineGroupIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      /* Quien pide menos movimiento se queda con el orden, no con los viajes:
+         las tres entradas se resuelven en un desvanecido corto y en su sitio.
+         Los rieles los atiende framer-motion, que ya respeta esta preferencia
+         por su cuenta. */
+      @media (prefers-reduced-motion: reduce) {
+        .content-enter,
+        .timeline-enter {
+          animation-duration: 200ms;
+          animation-name: fadeInPlace;
+        }
+        @keyframes fadeInPlace {
+          from { opacity: 0; }
+          to   { opacity: 1; }
+        }
+      }
+
+      /* ====== TIMELINE LATERAL =================================================
+         El riel hace scroll por su cuenta cuando hay más proyectos que pantalla.
+         Sin este desvanecido, la primera y la última fila aparecían cortadas a
+         cuchillo y parecían el final de la lista habiendo más. La máscara deja
+         claro que hay recorrido por delante y por detrás.
+
+         `mask-image` sólo por los bordes: el resto va opaco, así que el
+         contenido no pierde contraste. */
+      .timeline-scroll {
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0,
+          #000 18px,
+          #000 calc(100% - 22px),
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0,
+          #000 18px,
+          #000 calc(100% - 22px),
+          transparent 100%
+        );
+      }
+
+      /* El índice de secciones tiene el mismo problema y la misma respuesta, con
+         una diferencia que importa: **sólo cuando la lista no cabe**.
+
+         Un proyecto con dos desplegables mide cuarenta píxeles de índice, y una
+         máscara que desvanece catorce por arriba y dieciséis por abajo no le
+         estaría suavizando los cantos: se estaría comiendo la lista entera. Era
+         la mitad de por qué los rótulos se leían como un fantasma. El atributo lo
+         pone el propio componente cuando mide que hay recorrido, igual que el
+         hilo del borde (`.scroll-thread[data-scrollable]`). */
+      .outline-scroll[data-scrollable] {
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0,
+          #000 14px,
+          #000 calc(100% - 16px),
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0,
+          #000 14px,
+          #000 calc(100% - 16px),
+          transparent 100%
+        );
+      }
+
+      /* Con el movimiento reducido, el marcador y el relleno cambian de sitio
+         sin viajar, y el riel deja de perseguir al proyecto activo con scroll
+         animado (lo hace igual, pero de golpe: eso lo decide el JS). Y el índice
+         de secciones se despliega y se recoge sin recorrido: los rótulos están o
+         no están. */
+      @media (prefers-reduced-motion: reduce) {
+        .timeline-scroll [class*='transition-'],
+        .section-outline [class*='transition-'] {
+          transition-duration: 0ms !important;
+        }
+      }
+
+      /* ====== CHISPAS DEL CLIC EN EL CUERPO ===================================
+         Animan sólo transform y opacity, así que corren en el compositor sin
+         tocar el layout. Las trayectorias van en variables por partícula: el JS
+         decide --dx/--dy y el CSS se encarga del resto.
+         Puntos con el color de acento, sin icono. */
+      .burst-dot {
+        position: fixed;
+        left: var(--x);
+        top: var(--y);
+        width: var(--size, 6px);
+        height: var(--size, 6px);
+        border-radius: 9999px;
+        background: rgb(var(--accent-rgb) / 0.9);
+        pointer-events: none;
+        z-index: 60;
+        opacity: 0;
+        will-change: transform, opacity;
+        animation: dotBurst var(--dur, 700ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes dotBurst {
+        0% { transform: translate(-50%, -50%) scale(1); opacity: 0.9; }
+        100% {
+          transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.2);
+          opacity: 0;
+        }
+      }
+
+      /* ====== FOCO VISIBLE ====================================================
+         Arriba hay un `outline: none !important` global que se cargaba también
+         el foco del teclado. La landing se recorre entera tabulando (cabeceras
+         del acordeón, timeline, TopBar), así que aquí se devuelve el anillo.
+         Sólo `:focus-visible`: el navegador lo reserva para teclado, así que el
+         ratón sigue sin dibujar nada. */
+      .landing-shell :focus-visible,
+      .landing-topbar :focus-visible,
+      .skip-link:focus-visible {
+        outline: 2px solid rgb(var(--accent-rgb) / 0.9) !important;
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      /* Salto al contenido: fuera de pantalla hasta que se tabula. */
+      .skip-link {
+        position: fixed;
+        top: 0;
+        left: 50%;
+        transform: translate(-50%, -120%);
+        z-index: 80;
+        padding: 0.6rem 1.1rem;
+        background: var(--skip-bg);
+        border: 1px solid rgb(var(--accent-rgb) / 0.5);
+        border-radius: 0 0 0.5rem 0.5rem;
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: rgb(var(--accent-rgb));
+        transition: transform 180ms ease;
+      }
+      .skip-link:focus-visible { transform: translate(-50%, 0); }
+
+      /* ====== RITMO TIPOGRÁFICO (Tufte) ======================================
+         Sangrías colgantes en los guiones y pies de foto tenues: los detalles
+         que hacen que un muro de texto se lea como una página compuesta. */
+      .landing-content p,
+      .landing-content li,
+      .project-row .excerpt {
+        text-wrap: pretty;
+      }
+      .landing-content a {
+        text-underline-offset: 0.18em;
+        text-decoration-thickness: from-font;
+      }
+      .landing-content figcaption,
+      .landing-content .caption {
+        opacity: 0.654;
+        font-size: 0.82em;
+      }
+      /* Comillas y guiones fuera del bloque de texto, no dentro. */
+      .landing-content blockquote { hanging-punctuation: first last; }
+
+      /* ====== COLOR PROPIO DE CADA PROYECTO ==================================
+         En reposo la lista es monocroma: unos iconos de Notion vienen en color y
+         otros no, y esa mezcla convertía el índice en un semáforo. El color de
+         cada proyecto aparece sólo cuando lo señalas, lo abres o el historial lo
+         marca como el que estás leyendo: los tres son la misma idea —«éste es el
+         proyecto ahora mismo»— y por eso los tres encienden lo mismo, icono y
+         título a la vez. Que el título se coloreara solo al llegar por el
+         historial dejaba el icono en blanco, medio encendido.
+
+         `brightness(0) invert(1)` aplana el icono a silueta blanca conservando
+         el alfa, así que sirve igual para un emoji, un SVG de Notion o una
+         imagen subida. Sobre papel claro la silueta tiene que ser negra, y eso
+         es exactamente lo que hace `invert(var(--icon-invert))`: la inversión se
+         apaga y el `brightness(0)` deja el icono en negro sin tocar el alfa. Los
+         dos estados declaran las mismas funciones y en el
+         mismo orden: eso es lo que permite que `filter` interpole en vez de
+         saltar. La transición incluye `transform` porque si no, la regla
+         pisaría al `group-hover:scale-110` del icono.
+
+         Destapar el icono es enseñar sus píxeles de verdad, y eso sólo tiene
+         sentido si el proyecto tiene color propio: en uno sin color, quitar el
+         blanco descubría el gris cálido con el que Notion dibuja los iconos sin
+         colorear —crema sobre negro—. Por eso el destape cuelga de
+         `[data-accent]`, que es la misma decisión que enciende `--row-accent`:
+         sin color asignado, la silueta blanca se queda quieta en los cuatro
+         estados. */
+      .project-head .project-icon {
+        filter: grayscale(1) brightness(0) invert(var(--icon-invert));
+        transition: filter 300ms ease, transform 300ms ease;
+      }
+      .project-row[data-accent] .project-head:hover .project-icon,
+      .project-row[data-accent] .project-head:focus-visible .project-icon,
+      .project-row[data-accent] .project-head[data-active] .project-icon,
+      .project-row[data-accent] .project-head[aria-expanded='true'] .project-icon {
+        filter: grayscale(0) brightness(1) invert(0);
+      }
+
+      /* El título acompaña al icono, con el color del propio proyecto y no con
+         el acento global —que pertenece al que estés leyendo, no al que estés
+         señalando—. Gana a las utilidades de Tailwind por especificidad
+         (0,3,0 contra 0,1,0), no por orden de aparición.
+
+         El respaldo es la tinta del tema y no el acento global: un proyecto sin
+         color en Notion no tiene color, y tomarlo prestado del acento de la
+         página lo teñía de crema al pasar por encima. Sin color asignado no hay
+         `--row-accent` que valga —lo decide `isOwnAccent`, que descarta tanto el
+         acento de reposo como los grises—, así que estas cuatro reglas caen en
+         la tinta y el icono se queda en su silueta, los dos a la vez. */
+      .project-head:hover .project-title,
+      .project-head:focus-visible .project-title,
+      .project-head[data-active] .project-title,
+      .project-head[aria-expanded='true'] .project-title {
+        color: var(--row-accent, var(--page-fg));
+      }
+
+      /* El hueco del suplente del resumen. Los proyectos sin resumen escrito en
+         Notion se conforman con el primer párrafo del cuerpo o con el recuento
+         de medios, y esos dos llegan por su cuenta, cada uno cuando responde su
+         petición: sin reservar el sitio, cada respuesta empujaba la lista entera
+         hacia abajo y las filas saltaban mientras se leían.
+
+         Dos líneas de `leading-relaxed` (1.625em cada una) son 3.25em, y va en
+         `min-height` para que la medida valga en cualquier breakpoint sin
+         repetirla: el texto puede ocupar menos, pero el hueco ya está hecho.
+         El recorte a dos líneas cierra el otro lado del trato —un párrafo largo
+         tampoco puede crecer— y sólo aplica al suplente: el resumen del autor se
+         lee entero, que para eso está escrito. */
+      .project-row .excerpt-slot {
+        min-height: 3.25em;
+      }
+      .project-row .excerpt-clamp {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+      }
+
+      /* Interruptor de ancho del riel. El cambio de medida se acompaña en vez de
+         dar un salto: se anima el tope y los márgenes laterales, que son las dos
+         cosas que mueve el interruptor. El texto refluye durante la transición,
+         que es justo el efecto que se busca. Los navegadores que no sepan
+         interpolar entre `100%` y `760px` se quedan con el salto de antes. */
+      .landing-measure {
+        transition:
+          max-width 450ms cubic-bezier(0.22, 1, 0.36, 1),
+          padding-left 450ms cubic-bezier(0.22, 1, 0.36, 1),
+          padding-right 450ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        .accordion-body { transition-duration: 1ms; }
+        .landing-measure { transition-duration: 1ms; }
+        .reveal-down { animation-duration: 1ms; }
+        .content-enter { animation-duration: 1ms; }
+        .burst-dot { display: none; }
+      }
+
+    </style>
+
+<script type="importmap">
+{
+  "imports": {
+    "lightgallery": "https://esm.sh/lightgallery@^2.9.0",
+    "lightgallery/": "https://esm.sh/lightgallery@^2.9.0/",
+    "vite": "https://esm.sh/vite@^7.3.0",
+    "framer-motion": "https://esm.sh/framer-motion@^12.23.26",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "lucide-react": "https://esm.sh/lucide-react@^0.561.0",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "react": "https://esm.sh/react@^19.2.3",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2"
+  }
+}
+</script>
+  <script type="module" crossorigin src="./assets/index-Dh2F9AOd.js"></script>
+</head>
+  <body>
+    <!-- El recorte del logotipo de la carga. Ver el comentario de
+         `#wzg-loader-key` en la hoja de arriba: está en el HTML y no en React
+         para que exista antes que nada y no dependa de ninguna capa animada.
+
+           1. `feColorMatrix` deja el color a cero y pone en el alfa la
+              luminancia del original: el trazo, que es lo brillante, sale
+              opaco; el fondo, que es negro puro (medido: 0,0,0 en los 62
+              fotogramas), sale con alfa 0.
+           2. `feComponentTransfer` endereza esa rampa. El trazo es cian, no
+              blanco: su luminancia es 0,77, y sin esto el logotipo saldría a un
+              77 % de opacidad. Con pendiente 5 y desplazamiento −0,5, lo que
+              pasa del 30 % de brillo llega a opaco y lo que no llega al 10 %
+              cae a transparente.
+           3. `feFlood` + `feComposite in` ponen encima el tono de la tirada,
+              recortado por ese alfa.
+
+         `sRGB` es obligatorio: por defecto los filtros SVG trabajan en
+         `linearRGB`, y ahí la rampa de alfa se abre y el trazo sale con halo. -->
+    <svg class="wzg-defs" aria-hidden="true" focusable="false">
+      <filter
+        id="wzg-loader-key"
+        x="0%"
+        y="0%"
+        width="100%"
+        height="100%"
+        color-interpolation-filters="sRGB"
+      >
+        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.2126 0.7152 0.0722 0 0" />
+        <feComponentTransfer result="key">
+          <feFuncA type="linear" slope="5" intercept="-0.5" />
+        </feComponentTransfer>
+        <feFlood result="tint" />
+        <feComposite in="tint" in2="key" operator="in" />
+      </filter>
+
+      <!-- El mismo recorte para el logotipo del riel, que es por donde pasa en
+           todo tema que no sea el de negro puro (ver `logoBlend`). El comentario
+           de `#wzg-logo-key feFlood` en la hoja de arriba lo cuenta con detalle:
+           es idéntico al de la carga y sólo cambia de dónde saca el color —aquél
+           lo echa a suertes por visita, éste lee el acento del proyecto que estés
+           leyendo—.
+
+           Y son dos filtros y no uno con dos `feFlood`, porque los dos están en
+           pantalla a la vez durante el relevo: la carga se disuelve mientras el
+           riel entra, y cada uno tiene que llevar su tono. -->
+      <filter
+        id="wzg-logo-key"
+        x="0%"
+        y="0%"
+        width="100%"
+        height="100%"
+        color-interpolation-filters="sRGB"
+      >
+        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.2126 0.7152 0.0722 0 0" />
+        <feComponentTransfer result="key">
+          <feFuncA type="linear" slope="5" intercept="-0.5" />
+        </feComponentTransfer>
+        <feFlood result="tint" />
+        <feComposite in="tint" in2="key" operator="in" />
+      </filter>
+    </svg>
+
+    <div id="root"></div>
+    <!-- Entry point for the application -->
+  </body>
+</html>
