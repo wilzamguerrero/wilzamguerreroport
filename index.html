@@ -106,114 +106,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
-    <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
-    <!-- Tailwind CDN is kept for simplicity, though npm install is recommended for production speed -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            /* ====== LA PALETA, ENTERA EN VARIABLES =========================
-               Toda la página está escrita con las utilidades de siempre:
-               `text-white`, `bg-black/70`, `text-gray-500`, `border-white/10`.
-               Son unas cuatrocientas apariciones repartidas por veinte
-               componentes, y ahí está la decisión de fondo de todo el montaje
-               de temas: en vez de reescribirlas una por una a `dark:`/`light:`
-               —cuatrocientas oportunidades de dejarse una y que se lea blanco
-               sobre blanco—, lo que cambia es **lo que esos nombres significan**.
-
-               Cada color se declara en canales RGB (`<alpha-value>` conserva el
-               `/opacidad` de Tailwind), y los canales viven en variables CSS que
-               cada tema rellena con un juego de valores. Ese juego sale de
-               `services/themes/<id>.theme.ts`, y el bloque
-               `html[data-theme="<id>"]` que lo declara lo escribe
-               `themes/css.ts`. Así:
-
-                 - `white` es **la tinta**: blanca sobre negro, casi negra sobre
-                   blanco. `text-white` sigue siendo "el texto principal" y
-                   `bg-white/5` sigue siendo "un realce apenas visible".
-                 - `black` es **el papel**: el fondo de la página y de todo lo
-                   que se apoya en él, incluidos los velos (`bg-black/70`).
-                 - la rampa de grises se invierte de punta a punta: `gray-200`
-                   es el gris con más peso y `gray-700` el más tenue, en los dos
-                   temas.
-
-               Y lo que esto compra de verdad son **las variantes**. Un recorte
-               por clase (`html.light .bg-white\/5 {...}`) no alcanza a
-               `hover:bg-white/10` ni a `group-hover/row:text-white` sin
-               reescribir cada variante a mano; aquí no hay nada que alcanzar,
-               porque la variante genera su propia regla y esa regla ya lee la
-               variable.
-
-               El tema oscuro queda **exactamente** como estaba: los valores de
-               `:root` son los que Tailwind traía por defecto, canal por canal. */
-            colors: {
-              /* Tinta y papel. Los nombres `white`/`black` se quedan porque son
-                 los que está usando la página; lo que cambia es el valor. */
-              white: 'rgb(var(--c-ink) / <alpha-value>)',
-              black: 'rgb(var(--c-paper) / <alpha-value>)',
-              gray: {
-                200: 'rgb(var(--c-gray-200) / <alpha-value>)',
-                300: 'rgb(var(--c-gray-300) / <alpha-value>)',
-                400: 'rgb(var(--c-gray-400) / <alpha-value>)',
-                500: 'rgb(var(--c-gray-500) / <alpha-value>)',
-                600: 'rgb(var(--c-gray-600) / <alpha-value>)',
-                700: 'rgb(var(--c-gray-700) / <alpha-value>)',
-              },
-              /* El gris de los esqueletos que laten mientras carga un medio. */
-              zinc: {
-                900: 'rgb(var(--c-zinc-900) / <alpha-value>)',
-              },
-              background: 'rgb(var(--c-background) / <alpha-value>)',
-              surface: 'rgb(var(--c-surface) / <alpha-value>)',
-              /* Las dos superficies que estaban escritas a pelo en el JSX
-                 (`bg-[#040404]` en las hojas, `bg-[#0b0b0b]` en el aviso de
-                 iPhone). Con nombre entran en el tema como todo lo demás. */
-              sunken: 'rgb(var(--c-sunken) / <alpha-value>)',
-              raised: 'rgb(var(--c-raised) / <alpha-value>)',
-              // primary usa una variable RGB para poder recolorear toda la app
-              // en runtime con el acento del icono de Notion (respeta /opacidad).
-              primary: 'rgb(var(--accent-rgb) / <alpha-value>)',
-              accent: '#3b82f6',
-            },
-            /* ====== Y LOS FILOS, APARTE ===================================
-               `border-white/10` y `border-black` no salen de `colors` sino de
-               aquí, y por eso pueden significar algo distinto de la tinta y el
-               papel. Los valores por defecto **son** la tinta y el papel (ver
-               `edge` / `edgeStrong` en `services/themes/types.ts`), así que los
-               dos temas de la casa se ven exactamente igual que antes de que
-               esta sección existiera.
-
-               Lo que compra es un solo grado de libertad, y es el que hacía
-               falta para un tema de paneles nítidos: **cuánto se marca la
-               estructura**, sin mover ni el texto ni el fondo. El alfa lo sigue
-               escribiendo el JSX (`/5`, `/10`, `/30`) y no se toca en ningún
-               tema.
-
-               Y va aquí, en la config, y no en un recorte por clase, por lo
-               mismo que la paleta: la variante genera su propia regla y esa
-               regla ya lee la variable. `hover:border-white/10`,
-               `group-hover/row:border-white/20` y los demás entran solos. */
-            borderColor: {
-              white: 'rgb(var(--c-edge) / <alpha-value>)',
-              black: 'rgb(var(--c-edge-strong) / <alpha-value>)',
-            },
-            divideColor: {
-              white: 'rgb(var(--c-edge) / <alpha-value>)',
-            },
-            fontFamily: {
-              sans: ['Inter', 'sans-serif'],
-            }
-          }
-        }
-      }
-    </script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Space Grotesk: alternativa libre para el menú tipo brutalista (rodeo.film) -->
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- LightGallery CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lightgallery@2.8.2/css/lightgallery-bundle.min.css" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
+    <link rel="stylesheet" media="print" onload="this.media='all'"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
     <style>
       /* Hide global scrollbar across all browsers */
       html, body {
@@ -848,7 +743,8 @@
          de acento marca el nivel sin engordar nada. */
       .col-slider {
         -webkit-appearance: none;
-        appearance: none;
+        -moz-appearance: none;
+             appearance: none;
         height: 12px;
         background-color: transparent;
         background-image: linear-gradient(
@@ -873,6 +769,7 @@
         background: var(--reader-accent, #00ffcb);
         border: none;
         cursor: pointer;
+        -webkit-transition: transform 0.15s ease;
         transition: transform 0.15s ease;
       }
       .col-slider::-webkit-slider-thumb:hover {
@@ -1138,7 +1035,6 @@
       /* El suavizado del fondo. Va debajo del colchón en el DOM para que su
          backdrop siga siendo el ASCII y no el negro de su hermana. */
       .panel-veil--blur {
-        -webkit-backdrop-filter: blur(14px);
         backdrop-filter: blur(14px);
       }
 
@@ -1517,7 +1413,8 @@
   }
 }
 </script>
-  <script type="module" crossorigin src="./assets/index-kku2RTHk.js"></script>
+  <script type="module" crossorigin src="./assets/index-CbpKlp2_.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DIERe7xM.css">
 </head>
   <body>
     <!-- El recorte del logotipo de la carga. Ver el comentario de
@@ -1629,6 +1526,13 @@
         top: 50%;
         transform: translate(-50%, -50%);
       }
+      @media (prefers-reduced-motion: no-preference) {
+        .wzg-boot-silk { animation: silk-breathe 1.7s ease-in-out infinite alternate; }
+        @keyframes silk-breathe {
+          from { transform: translate(-50%, -50%) rotate(-3deg) scale(.97); }
+          to { transform: translate(-50%, -50%) rotate(3deg) scale(1.03); }
+        }
+      }
       #wzg-boot-loader.wzg-boot-morph .wzg-boot-stage {
         opacity: 0;
         transform: translate(-50%, -50%) scale(1.35);
@@ -1641,104 +1545,155 @@
         }
       }
     </style>
-    <script>
-      (function () {
-        // Merge the curved strands and the core into a single relief before lighting it.
-        const loader = document.getElementById('wzg-boot-loader');
-        const canvas = loader.querySelector('canvas');
-        const ctx = canvas.getContext('2d');
-        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const w = canvas.width, h = canvas.height;
-        const height = new Float32Array(w * h);
-        const pixels = ctx && ctx.createImageData(w, h);
-        const started = performance.now();
-        let lastPaint = -Infinity, releaseAt = null;
+    <script>// Inlined before the main module in both the Studio and exported site.
+// Keep this function self-contained so a dedicated worker can run it too.
+function startSilk(canvas, still) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const w = canvas.width, h = canvas.height;
+  const height = new Float32Array(w * h);
+  const pixels = ctx && ctx.createImageData(w, h);
+  const inWorker = typeof document === 'undefined';
+  const started = performance.now();
+  let lastPaint = -Infinity, releaseAt = null, stopped = false;
 
-        function deposit(cx, cy, rx, ry, lift, depth) {
-          const sx = 1 / (rx*rx), sy = 1 / (ry*ry);
-          const left = Math.max(1, Math.floor(cx-rx)), right = Math.min(w-2, Math.ceil(cx+rx));
-          const bottom = Math.min(h-2, Math.ceil(cy+ry));
-          for (let y = Math.max(1, Math.floor(cy-ry)); y <= bottom; y++) {
-            const row = 1 - (y-cy)*(y-cy)*sy;
-            for (let x = left; x <= right; x++) {
-              const cross = row - (x-cx)*(x-cx)*sx;
-              if (cross <= 0) continue;
-              const i = y*w+x;
-              height[i] = Math.max(height[i], lift + depth*Math.sqrt(cross));
-            }
-          }
-        }
-        function paint(now) {
-          if (!ctx || !loader.isConnected) return;
-          if (now-lastPaint >= 30 || still) {
-            lastPaint = now;
-            const t = still ? .48 : (now-started)*.001;
-            const settle = releaseAt === null ? 0 : Math.min(1,(now-releaseAt)/150);
-            const flow = 1-settle;
-            height.fill(0);
-            const pulse = Math.sin(3.6*t);
-            // A travelling ridge joins the folds; broaden it into the live core at handoff.
-            for (let j=0; j<=20; j++) {
-              const u=j/20;
-              const arch=Math.sin(Math.PI*u);
-              const r=6+13*arch+20*settle;
-              const x=(u-.5)*43;
-              const y=8*Math.sin(u*4.6+t*3.2)-.42*x;
-              deposit(96+x*flow,72+y*flow,r*1.1,r*.82,0,r*(.76+.17*u));
-            }
-            for (let i=0; i<120; i++) {
-              const a = 2*Math.PI*i/120;
-              const pull = (.5+.5*Math.cos(a-2.3*t))**4;
-              const x = (40+10*pulse)*Math.sin(a) + 12*Math.sin(2*a-2.9*t) + 17*pull;
-              const y = 25*Math.sin(2*a+.45) - 11*Math.cos(a) + 7*Math.sin(3*a+2.4*t)-.23*x;
-              const radius = 9+4*Math.sin(a-.6)+2.6*Math.cos(2*a+2.6*t);
-              deposit(96+x*(1-.59*settle),72+y*(1-.5*settle),radius,radius,0,
-                radius*(1.1+.36*Math.cos(a+.58)));
-            }
-            const rgba = pixels.data;
-            rgba.fill(0);
-            for (let y=1; y<h-1; y++) for (let x=1; x<w-1; x++) {
-              const i=y*w+x, z=height[i];
-              if (z<=0) continue;
-              const nx=(height[i-1]-height[i+1])*.5, ny=(height[i-w]-height[i+w])*.5;
-              const inv=1/Math.hypot(nx,ny,1);
-              const key=Math.max(0,(-.44*nx-.66*ny+.61)*inv);
-              const spec=Math.max(0,(-.30*nx-.48*ny+.824)*inv);
-              const rim=Math.max(0,(.72*nx+.50*ny+.38)*inv);
-              const shade=5+13*key+108*spec**22+36*rim**9;
-              rgba[4*i]=shade; rgba[4*i+1]=shade+1; rgba[4*i+2]=shade+3;
-              rgba[4*i+3]=255*Math.min(1,z*.8);
-            }
-            ctx.putImageData(pixels,0,0);
-          }
-          if (!still) requestAnimationFrame(paint);
-        }
-        paint(started);
-        document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-        window.__morphWzgBootLoader = function () {
-          var el = document.getElementById('wzg-boot-loader');
-          if (!el || el.dataset.out === '1') return;
-          el.dataset.out = '1';
-          releaseAt = performance.now();
-          el.classList.add('wzg-boot-morph');
-          window.setTimeout(function () {
-            if (el.parentNode) el.parentNode.removeChild(el);
-          }, 200);
-        };
-        window.__dismissWzgBootLoader = function () {
-          var el = document.getElementById('wzg-boot-loader');
-          if (!el || el.dataset.out === '1') return;
-          el.dataset.out = '1';
-          el.classList.add('wzg-boot-out');
-          window.setTimeout(function () {
-            if (el.parentNode) el.parentNode.removeChild(el);
-          }, 300);
-        };
-        window.setTimeout(function () {
-          if (window.__dismissWzgBootLoader) window.__dismissWzgBootLoader();
-        }, 6500);
-      })();
-    </script>
+  function deposit(cx, cy, rx, ry, lift, depth) {
+    const sx = 1 / (rx*rx), sy = 1 / (ry*ry);
+    const left = Math.max(1, Math.floor(cx-rx)), right = Math.min(w-2, Math.ceil(cx+rx));
+    const bottom = Math.min(h-2, Math.ceil(cy+ry));
+    for (let y = Math.max(1, Math.floor(cy-ry)); y <= bottom; y++) {
+      const row = 1 - (y-cy)*(y-cy)*sy;
+      for (let x = left; x <= right; x++) {
+        const cross = row - (x-cx)*(x-cx)*sx;
+        if (cross <= 0) continue;
+        const i = y*w+x;
+        height[i] = Math.max(height[i], lift + depth*Math.sqrt(cross));
+      }
+    }
+  }
+  function paint(now) {
+    if (!ctx || stopped) return;
+    if (now-lastPaint >= 15 || still) {
+      lastPaint = now;
+      const t = still ? .48 : (now-started)*.001;
+      const settle = releaseAt === null ? 0 : Math.min(1,(now-releaseAt)/150);
+      const flow = 1-settle;
+      height.fill(0);
+      const pulse = Math.sin(3.6*t);
+      // A travelling ridge joins the folds; broaden it into the live core at handoff.
+      for (let j=0; j<=20; j++) {
+        const u=j/20;
+        const arch=Math.sin(Math.PI*u);
+        const r=6+13*arch+20*settle;
+        const x=(u-.5)*43;
+        const y=8*Math.sin(u*4.6+t*3.2)-.42*x;
+        deposit(96+x*flow,72+y*flow,r*1.1,r*.82,0,r*(.76+.17*u));
+      }
+      for (let i=0; i<120; i++) {
+        const a = 2*Math.PI*i/120;
+        const pull = (.5+.5*Math.cos(a-2.3*t))**4;
+        const x = (40+10*pulse)*Math.sin(a) + 12*Math.sin(2*a-2.9*t) + 17*pull;
+        const y = 25*Math.sin(2*a+.45) - 11*Math.cos(a) + 7*Math.sin(3*a+2.4*t)-.23*x;
+        const radius = 9+4*Math.sin(a-.6)+2.6*Math.cos(2*a+2.6*t);
+        deposit(96+x*(1-.59*settle),72+y*(1-.5*settle),radius,radius,0,
+          radius*(1.1+.36*Math.cos(a+.58)));
+      }
+      const rgba = pixels.data;
+      rgba.fill(0);
+      for (let y=1; y<h-1; y++) for (let x=1; x<w-1; x++) {
+        const i=y*w+x, z=height[i];
+        if (z<=0) continue;
+        const nx=(height[i-1]-height[i+1])*.5, ny=(height[i-w]-height[i+w])*.5;
+        const inv=1/Math.sqrt(nx*nx+ny*ny+1);
+        const key=Math.max(0,(-.44*nx-.66*ny+.61)*inv);
+        const spec=Math.max(0,(-.30*nx-.48*ny+.824)*inv);
+        const rim=Math.max(0,(.72*nx+.50*ny+.38)*inv);
+        const shade=5+13*key+108*spec**22+36*rim**9;
+        rgba[4*i]=shade; rgba[4*i+1]=shade+1; rgba[4*i+2]=shade+3;
+        rgba[4*i+3]=255*Math.min(1,z*.8);
+      }
+      ctx.putImageData(pixels,0,0);
+    }
+    if (still) return;
+    if (inWorker) {
+      // A worker's animation frames can stall with the page during WebGL
+      // startup. Keep the loader clock independent and never queue catch-up frames.
+      const delay = Math.max(1, 1000 / 60 - (performance.now() - lastPaint));
+      setTimeout(() => paint(performance.now()), delay);
+    } else {
+      requestAnimationFrame(paint);
+    }
+  }
+  paint(started);
+  return action => {
+    if (action === 'release') releaseAt = performance.now();
+    if (action === 'stop') stopped = true;
+  };
+}
+
+(function () {
+  const loader = document.getElementById('wzg-boot-loader');
+  const canvas = loader.querySelector('canvas');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let worker, signal, stopped = false;
+  function fallback() {
+    if (stopped || !canvas.isConnected) return;
+    worker?.terminate();
+    // A transferred canvas can no longer acquire a main-thread context.
+    const replacement = canvas.cloneNode();
+    canvas.replaceWith(replacement);
+    signal = startSilk(replacement, still);
+  }
+  if (!still && window.Worker && canvas.transferControlToOffscreen) {
+    const source = '(' + startSilk.toString() + ')';
+    const code = 'onmessage = e => { const update = ' + source +
+      '(e.data, false); onmessage = msg => update(msg.data); }';
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    try {
+      worker = new Worker(url);
+      worker.onerror = fallback;
+      const surface = canvas.transferControlToOffscreen();
+      worker.postMessage(surface, [surface]);
+      signal = action => worker.postMessage(action);
+    } catch {
+      fallback();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } else {
+    signal = startSilk(canvas, still);
+  }
+  function stop() {
+    stopped = true;
+    signal('stop');
+    worker?.terminate();
+  }
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.__morphWzgBootLoader = function () {
+    var el = document.getElementById('wzg-boot-loader');
+    if (!el || el.dataset.out === '1') return;
+    el.dataset.out = '1';
+    signal('release');
+    el.classList.add('wzg-boot-morph');
+    window.setTimeout(function () {
+      stop();
+      el.remove();
+    }, 200);
+  };
+  window.__dismissWzgBootLoader = function () {
+    var el = document.getElementById('wzg-boot-loader');
+    if (!el || el.dataset.out === '1') return;
+    el.dataset.out = '1';
+    el.classList.add('wzg-boot-out');
+    window.setTimeout(function () {
+      stop();
+      el.remove();
+    }, 300);
+  };
+  window.setTimeout(function () {
+    if (window.__dismissWzgBootLoader) window.__dismissWzgBootLoader();
+  }, 6500);
+})();
+</script>
 
     <div id="root"></div>
     <!-- Entry point for the application -->
